@@ -34,6 +34,9 @@ let achievedMilestones = {};
 let otherBirdies = [];
 let currentBirdieFilter = 'all';
 let firestoreReady = false;
+// Season (calendar year) shown on the Huntsville CC, Stats and Milestones views.
+// Birdies are stored by date, so every season lives in the same data.
+let selectedSeason = new Date().getFullYear();
 
 // Initialize birdies object for all holes
 function initBirdies(data) {
@@ -106,6 +109,52 @@ async function bootstrap() {
     }
 }
 
+// ===== Seasons =====
+function seasonOf(dateStr) {
+    return parseInt(dateStr.substring(0, 4));
+}
+
+function getSeasons() {
+    const years = new Set([new Date().getFullYear(), selectedSeason]);
+    getAllBirdiesFlat().forEach(b => years.add(seasonOf(b.date)));
+    return [...years].sort((a, b) => b - a);
+}
+
+// Same shape as `birdies`, limited to one season
+function seasonBirdies(season = selectedSeason) {
+    const result = {};
+    for (let i = 1; i <= COURSE.holes; i++) {
+        result[i] = (birdies[i] || []).filter(d => seasonOf(d) === season);
+    }
+    return result;
+}
+
+function uniqueHoleCount(season) {
+    return Object.values(seasonBirdies(season)).filter(d => d.length > 0).length;
+}
+
+function setSeason(season) {
+    selectedSeason = season;
+    renderAll();
+}
+
+function renderSeasonPickers() {
+    document.getElementById('seasonGoal').textContent = `${selectedSeason} Goal: Birdie every hole`;
+    document.getElementById('hccMilestoneTitle').textContent = `Huntsville CC — ${selectedSeason}`;
+    document.querySelectorAll('.season-picker').forEach(picker => {
+        picker.innerHTML = getSeasons().map(y =>
+            `<button class="filter-btn${y === selectedSeason ? ' active' : ''}" data-season="${y}">${y}</button>`
+        ).join('');
+    });
+}
+
+document.querySelectorAll('.season-picker').forEach(picker => {
+    picker.addEventListener('click', e => {
+        const btn = e.target.closest('[data-season]');
+        if (btn) setSeason(parseInt(btn.dataset.season));
+    });
+});
+
 // ===== Tab Navigation =====
 document.querySelectorAll('.tab').forEach(tab => {
     tab.addEventListener('click', () => {
@@ -120,7 +169,7 @@ document.querySelectorAll('.tab').forEach(tab => {
 
 // ===== Huntsville CC Progress =====
 function renderHccProgress() {
-    const birdied = Object.values(birdies).filter(dates => dates.length > 0).length;
+    const birdied = uniqueHoleCount(selectedSeason);
     const pct = Math.round((birdied / COURSE.holes) * 100);
     document.getElementById('hccProgress').innerHTML = `
         <span class="progress-text">${birdied} / ${COURSE.holes} holes birdied</span>
@@ -135,8 +184,9 @@ function renderHccProgress() {
 function renderHoleGrid() {
     const grid = document.getElementById('holeGrid');
     grid.innerHTML = '';
+    const inSeason = seasonBirdies();
     for (let i = 1; i <= COURSE.holes; i++) {
-        const dates = birdies[i] || [];
+        const dates = inSeason[i];
         const isBirdied = dates.length > 0;
         const card = document.createElement('div');
         card.className = `hole-card${isBirdied ? ' birdied' : ''}`;
@@ -156,12 +206,12 @@ let currentModalHole = null;
 
 function openModal(hole) {
     currentModalHole = hole;
-    const dates = birdies[hole] || [];
+    const dates = seasonBirdies()[hole];
     document.getElementById('modalTitle').textContent = `Hole ${hole} — Par ${COURSE.pars[hole - 1]}`;
 
     const body = document.getElementById('modalBody');
     if (dates.length === 0) {
-        body.innerHTML = '<p style="color:#6b7280;">No birdies yet. You got this!</p>';
+        body.innerHTML = `<p style="color:#6b7280;">No birdies in ${selectedSeason} yet. You got this!</p>`;
     } else {
         body.innerHTML = dates.map((d, idx) => `
             <div class="birdie-date-item">
@@ -171,7 +221,7 @@ function openModal(hole) {
         `).join('');
     }
 
-    document.getElementById('modalBirdieDate').valueAsDate = new Date();
+    document.getElementById('modalBirdieDate').value = defaultLogDate();
     document.getElementById('modalOverlay').classList.add('open');
 }
 
@@ -191,6 +241,8 @@ document.getElementById('modalLogBirdie').addEventListener('click', async () => 
     if (!date) { alert('Please select a date.'); return; }
     birdies[currentModalHole].push(date);
     birdies[currentModalHole].sort();
+    // Show the season the birdie was logged in
+    setSeason(seasonOf(date));
     await saveHccBirdies();
     checkMilestones();
     openModal(currentModalHole);
@@ -198,9 +250,11 @@ document.getElementById('modalLogBirdie').addEventListener('click', async () => 
 
 document.getElementById('modalRemoveLast').addEventListener('click', async () => {
     if (currentModalHole === null) return;
-    const dates = birdies[currentModalHole];
+    // Only remove from the season on screen
+    const dates = seasonBirdies()[currentModalHole];
     if (dates.length > 0) {
-        dates.pop();
+        const all = birdies[currentModalHole];
+        all.splice(all.lastIndexOf(dates[dates.length - 1]), 1);
         await saveHccBirdies();
         checkMilestones();
         openModal(currentModalHole);
@@ -336,11 +390,13 @@ document.querySelectorAll('.birdie-filters .filter-btn').forEach(btn => {
 
 // ===== Stats & Charts =====
 function renderStats() {
-    const birdiedHoles = Object.values(birdies).filter(d => d.length > 0).length;
-    const totalBirdies = Object.values(birdies).reduce((sum, d) => sum + d.length, 0);
+    const inSeason = seasonBirdies();
+    const seasonFlat = getAllBirdiesFlat().filter(b => seasonOf(b.date) === selectedSeason);
+    const birdiedHoles = uniqueHoleCount(selectedSeason);
+    const totalBirdies = Object.values(inSeason).reduce((sum, d) => sum + d.length, 0);
     const unbirdied = [];
     for (let i = 1; i <= COURSE.holes; i++) {
-        if ((birdies[i] || []).length === 0) unbirdied.push(i);
+        if (inSeason[i].length === 0) unbirdied.push(i);
     }
 
     const now = new Date();
@@ -350,7 +406,7 @@ function renderStats() {
     }).length;
 
     const monthCounts = {};
-    getAllBirdiesFlat().forEach(b => {
+    seasonFlat.forEach(b => {
         const key = b.date.substring(0, 7);
         monthCounts[key] = (monthCounts[key] || 0) + 1;
     });
@@ -410,7 +466,7 @@ function renderBirdieChart() {
     ctx.clearRect(0, 0, width, height);
 
     const allBirdieDates = [];
-    Object.entries(birdies).forEach(([hole, dates]) => {
+    Object.entries(seasonBirdies()).forEach(([hole, dates]) => {
         dates.forEach(d => allBirdieDates.push({ hole: parseInt(hole), date: d }));
     });
 
@@ -418,7 +474,7 @@ function renderBirdieChart() {
         ctx.fillStyle = '#6b7280';
         ctx.font = '14px system-ui';
         ctx.textAlign = 'center';
-        ctx.fillText('No birdies logged yet', width / 2, height / 2);
+        ctx.fillText(`No birdies logged in ${selectedSeason} yet`, width / 2, height / 2);
         return;
     }
 
@@ -507,9 +563,10 @@ function renderBirdiesByHoleChart() {
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, width, height);
 
+    const inSeason = seasonBirdies();
     const counts = [];
     for (let i = 1; i <= COURSE.holes; i++) {
-        counts.push({ hole: i, count: (birdies[i] || []).length });
+        counts.push({ hole: i, count: inSeason[i].length });
     }
 
     const maxVal = Math.max(...counts.map(c => c.count), 1);
@@ -518,7 +575,7 @@ function renderBirdiesByHoleChart() {
         ctx.fillStyle = '#6b7280';
         ctx.font = '14px system-ui';
         ctx.textAlign = 'center';
-        ctx.fillText('No birdies logged yet', width / 2, height / 2);
+        ctx.fillText(`No birdies logged in ${selectedSeason} yet`, width / 2, height / 2);
         return;
     }
 
@@ -549,12 +606,13 @@ function renderBirdiesByHoleChart() {
 }
 
 // ===== Milestones =====
+// Huntsville CC milestones restart every season; overall ones are career-long.
 const HCC_MILESTONES = [
-    { id: 'hcc_first', title: 'First Birdie', desc: 'Log your first birdie at Huntsville CC', check: () => Object.values(birdies).some(d => d.length > 0) },
-    { id: 'hcc_five', title: '5 Unique Holes', desc: 'Birdie 5 different holes', check: () => Object.values(birdies).filter(d => d.length > 0).length >= 5 },
-    { id: 'hcc_ten', title: 'Halfway There', desc: 'Birdie 10 different holes', check: () => Object.values(birdies).filter(d => d.length > 0).length >= 10 },
-    { id: 'hcc_fifteen', title: 'Home Stretch', desc: 'Birdie 15 different holes', check: () => Object.values(birdies).filter(d => d.length > 0).length >= 15 },
-    { id: 'hcc_all', title: 'The Full Course!', desc: 'Birdie every single hole at Huntsville CC', check: () => Object.values(birdies).filter(d => d.length > 0).length >= COURSE.holes },
+    { id: 'hcc_first', title: 'First Birdie', desc: 'Log your first birdie at Huntsville CC', check: season => uniqueHoleCount(season) >= 1 },
+    { id: 'hcc_five', title: '5 Unique Holes', desc: 'Birdie 5 different holes', check: season => uniqueHoleCount(season) >= 5 },
+    { id: 'hcc_ten', title: 'Halfway There', desc: 'Birdie 10 different holes', check: season => uniqueHoleCount(season) >= 10 },
+    { id: 'hcc_fifteen', title: 'Home Stretch', desc: 'Birdie 15 different holes', check: season => uniqueHoleCount(season) >= 15 },
+    { id: 'hcc_all', title: 'The Full Course!', desc: 'Birdie every single hole at Huntsville CC', check: season => uniqueHoleCount(season) >= COURSE.holes },
 ];
 
 const OVERALL_MILESTONES = [
@@ -584,12 +642,21 @@ const OVERALL_MILESTONES = [
     }},
 ];
 
+// 2026 achievements were saved before seasons existed, so they keep the plain id
+function hccMilestonesFor(season) {
+    return HCC_MILESTONES.map(m => ({
+        ...m,
+        id: season === 2026 ? m.id : `${m.id}_${season}`,
+        check: () => m.check(season)
+    }));
+}
+
 async function checkMilestones() {
-    const allMilestones = [...HCC_MILESTONES, ...OVERALL_MILESTONES];
+    const allMilestones = [...hccMilestonesFor(selectedSeason), ...OVERALL_MILESTONES];
     let newAchievements = [];
     allMilestones.forEach(m => {
         if (!achievedMilestones[m.id] && m.check()) {
-            achievedMilestones[m.id] = new Date().toISOString().split('T')[0];
+            achievedMilestones[m.id] = todayStr();
             newAchievements.push(m.title);
         }
     });
@@ -616,7 +683,7 @@ function renderMilestoneList(milestones, containerId) {
 }
 
 function renderMilestones() {
-    renderMilestoneList(HCC_MILESTONES, 'hccMilestoneList');
+    renderMilestoneList(hccMilestonesFor(selectedSeason), 'hccMilestoneList');
     renderMilestoneList(OVERALL_MILESTONES, 'overallMilestoneList');
 }
 
@@ -646,7 +713,7 @@ function openOtherBirdieModal() {
     document.getElementById('newCourseName').value = '';
     document.getElementById('otherHoleNumber').value = '';
     document.getElementById('otherPar').value = '';
-    document.getElementById('otherBirdieDate').valueAsDate = new Date();
+    document.getElementById('otherBirdieDate').value = todayStr();
     document.getElementById('otherBirdieOverlay').classList.add('open');
 }
 
@@ -685,6 +752,17 @@ document.getElementById('otherBirdieSubmit').addEventListener('click', async () 
 });
 
 // ===== Utilities =====
+// Local date, not UTC, so evening birdies don't land on tomorrow
+function todayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Today, or blank when looking at another season so the date is picked on purpose
+function defaultLogDate() {
+    return selectedSeason === new Date().getFullYear() ? todayStr() : '';
+}
+
 function formatDate(dateStr) {
     return new Date(dateStr + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
@@ -695,11 +773,13 @@ function formatDateShort(dateStr) {
 
 // ===== Render Everything =====
 function renderAll() {
+    renderSeasonPickers();
     renderHccProgress();
     renderHoleGrid();
     renderAllBirdiesSummary();
     renderAllBirdiesList();
     renderMilestones();
+    if (document.getElementById('stats').classList.contains('active')) renderStats();
 }
 
 // ===== Start =====

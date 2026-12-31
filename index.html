@@ -36,7 +36,8 @@
         <section id="huntsville" class="tab-content active">
             <div class="course-header">
                 <h2>Huntsville Country Club</h2>
-                <p class="section-desc">2026 Goal: Birdie every hole</p>
+                <p class="section-desc" id="seasonGoal">Goal: Birdie every hole</p>
+                <div class="season-picker"></div>
                 <div class="progress-summary" id="hccProgress"></div>
             </div>
             <p class="section-desc">Tap a hole to log a birdie or view history.</p>
@@ -87,6 +88,7 @@
                 <button class="filter-btn" data-stats-view="scoring">Scoring</button>
             </div>
             <div id="statsViewBirdies">
+                <div class="season-picker"></div>
                 <div class="stats-cards" id="statsCards"></div>
                 <div class="chart-container">
                     <h3>Birdies Over Time</h3>
@@ -119,7 +121,8 @@
         <section id="milestones" class="tab-content">
             <h2>Milestones</h2>
             <div class="milestone-section">
-                <h3 class="milestone-section-title">Huntsville CC</h3>
+                <h3 class="milestone-section-title" id="hccMilestoneTitle">Huntsville CC</h3>
+                <div class="season-picker"></div>
                 <div id="hccMilestoneList"></div>
             </div>
             <div class="milestone-section">

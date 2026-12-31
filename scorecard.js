@@ -96,11 +96,17 @@ function sgClass(val) {
     return 'sg-neutral';
 }
 
+// Local date, not UTC, so evening rounds don't land on tomorrow
+function todayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 // ===== Scorecard Entry State =====
 let scorecardState = {
     step: 'course',
     courseId: null,
-    date: new Date().toISOString().split('T')[0],
+    date: todayStr(),
     currentHole: 0,
     holes: []
 };
@@ -128,7 +134,7 @@ function openScorecardModal() {
     scorecardState = {
         step: 'course',
         courseId: null,
-        date: new Date().toISOString().split('T')[0],
+        date: todayStr(),
         currentHole: 0,
         holes: []
     };

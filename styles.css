@@ -300,6 +300,7 @@ h2 {
     margin-bottom: 1rem;
 }
 
+.season-picker,
 .birdie-filters {
     display: flex;
     gap: 0.5rem;
