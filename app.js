@@ -26,6 +26,10 @@ const COURSE = {
     pars: [4, 5, 4, 3, 4, 5, 4, 3, 4, 3, 5, 4, 4, 5, 3, 4, 3, 4, 3]
 };
 
+// Dollars added to the pot for every birdie, on any course
+const BIRDIE_DOLLARS = 10;
+const MONEY_START_YEAR = 2027;
+
 // ===== State =====
 // birdies: { "1": ["2026-01-15", "2026-03-02"], "2": [], ... }
 let birdies = {};
@@ -177,6 +181,30 @@ function renderHccProgress() {
             <div class="progress-bar-fill" style="width: ${pct}%"></div>
         </div>
         <span class="progress-text">${pct}%</span>
+    `;
+}
+
+// ===== Birdie Money =====
+function formatMoney(birdieCount) {
+    return `$${(birdieCount * BIRDIE_DOLLARS).toLocaleString('en-US')}`;
+}
+
+function renderBirdieMoney() {
+    const el = document.getElementById('birdieMoney');
+    const started = new Date().getFullYear() >= MONEY_START_YEAR;
+    // Once the pot is running, earlier seasons have no money to show
+    el.style.display = started && selectedSeason < MONEY_START_YEAR ? 'none' : '';
+    if (selectedSeason < MONEY_START_YEAR) {
+        el.innerHTML = `
+            <span class="money-value">$0</span>
+            <span class="money-label">Birdie money<br>Starts January 1, ${MONEY_START_YEAR}</span>
+        `;
+        return;
+    }
+    const count = getAllBirdiesFlat().filter(b => seasonOf(b.date) === selectedSeason).length;
+    el.innerHTML = `
+        <span class="money-value">${formatMoney(count)}</span>
+        <span class="money-label">${selectedSeason} birdie money<br>${count} ${count === 1 ? 'birdie' : 'birdies'} × $${BIRDIE_DOLLARS}, all courses</span>
     `;
 }
 
@@ -335,6 +363,10 @@ function renderAllBirdiesSummary() {
         <div class="stat-card">
             <div class="stat-value">${streak}</div>
             <div class="stat-label">Day Streak</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">${formatMoney(all.filter(b => seasonOf(b.date) >= MONEY_START_YEAR).length)}</div>
+            <div class="stat-label">Birdie Money Since ${MONEY_START_YEAR}</div>
         </div>
     `;
 }
@@ -775,6 +807,7 @@ function formatDateShort(dateStr) {
 function renderAll() {
     renderSeasonPickers();
     renderHccProgress();
+    renderBirdieMoney();
     renderHoleGrid();
     renderAllBirdiesSummary();
     renderAllBirdiesList();
